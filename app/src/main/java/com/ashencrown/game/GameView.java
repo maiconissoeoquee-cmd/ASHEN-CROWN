@@ -601,18 +601,16 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
             setMessage("SEM FOLEGO PARA ESQUIVAR");
             return;
         }
-        float dx = moveX;
-        float dy = moveY;
+        float dx = moveX + 2f * moveY;
+        float dy = 2f * moveY - moveX;
         float length = (float) Math.sqrt(dx * dx + dy * dy);
         if (length < 0.1f) {
             dx = 1f;
-            dy = 0f;
-        } else {
-            dx /= length;
-            dy /= length;
+            dy = -1f;
+            length = (float) Math.sqrt(dx * dx + dy * dy);
         }
-        dodgeX = dx;
-        dodgeY = dy;
+        dodgeX = dx / length;
+        dodgeY = dy / length;
         dodgeTimer = 0.25f;
         stamina -= 24f;
         invulnerableTimer = Math.max(invulnerableTimer, 0.28f);
