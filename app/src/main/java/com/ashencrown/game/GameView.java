@@ -29,6 +29,9 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     private final Path diamond = new Path();
     private final SharedPreferences prefs;
     private final ArrayList<Enemy> enemies = new ArrayList<>();
+    private final CombatEffects effects = new CombatEffects();
+    private float shakeTimer;
+    private float shakeStrength;
 
     private Thread gameThread;
     private volatile boolean running;
@@ -199,6 +202,8 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     }
 
     private void update(float dt) {
+        effects.update(dt);
+        shakeTimer = Math.max(0f, shakeTimer - dt);
         attackTimer = Math.max(0f, attackTimer - dt);
         invulnerableTimer = Math.max(0f, invulnerableTimer - dt);
         skillCooldown = Math.max(0f, skillCooldown - dt);
@@ -247,6 +252,8 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
                         setMessage("BLOQUEIO");
                     }
                     hp -= incoming;
+                    effects.impact(playerX, playerY, 0xFFFF634F);
+                    shakeTimer = 0.18f; shakeStrength = 6f;
                     invulnerableTimer = 0.55f;
                     if (hp <= 0f) handleDeath();
                 }
@@ -309,7 +316,13 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
 
     private void drawGame(Canvas c) {
         fill(c, 0xFF11171A, 0, 0, WIDTH, HEIGHT);
+        c.save();
+        if (shakeTimer > 0f) {
+            float strength = shakeStrength * (shakeTimer / 0.22f);
+            c.translate(((float)Math.random() - 0.5f) * strength, ((float)Math.random() - 0.5f) * strength);
+        }
         drawWorld(c);
+        c.restore();
         drawHud(c);
         drawControls(c);
         if (messageTimer > 0f) {
@@ -339,6 +352,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
 
         for (Enemy enemy : enemies) drawEnemy(c, enemy);
         drawPlayer(c);
+        effects.draw(c, playerX, playerY, TILE_W, TILE_H, WIDTH, HEIGHT);
     }
 
     private void drawTile(Canvas c, int x, int y) {
@@ -543,7 +557,10 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
             setMessage("GOLPE NO VAZIO");
             return;
         }
+        effects.slash(playerX, playerY, selectedClass.color);
         target.hp -= RpgRules.damage(selectedClass.attack + level - 1, 1, false);
+        effects.impact(target.x, target.y, 0xFFFFC16A);
+        shakeTimer = 0.12f; shakeStrength = 4f;
         if (target.hp <= 0) defeatEnemy(target);
         else setMessage("ACERTOU: " + target.name);
     }
@@ -554,6 +571,8 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
             return;
         }
         stamina -= 28f;
+        effects.nova(playerX, playerY, selectedClass.color);
+        shakeTimer = 0.22f; shakeStrength = 8f;
         skillCooldown = 8f;
         attackTimer = 0.35f;
         int hits = 0;
@@ -583,6 +602,8 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     }
 
     private void defeatEnemy(Enemy enemy) {
+        effects.burst(enemy.x, enemy.y, enemy.color, 24, 145f);
+        effects.impact(enemy.x, enemy.y, 0xFFFFD68A);
         enemies.remove(enemy);
         xp += enemy.rewardXp;
         coins += enemy.rewardCoins;
@@ -612,6 +633,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         dodgeX = dx / length;
         dodgeY = dy / length;
         dodgeTimer = 0.25f;
+        effects.dash(playerX, playerY, selectedClass.color);
         stamina -= 24f;
         invulnerableTimer = Math.max(invulnerableTimer, 0.28f);
     }
