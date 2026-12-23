@@ -63,6 +63,9 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     private int joystickPointer = -1;
     private int blockPointer = -1;
     private long lastFrameNanos;
+    private float viewportScale = 1f;
+    private float viewportOffsetX;
+    private float viewportOffsetY;
 
     public GameView(Context context) {
         super(context);
@@ -132,7 +135,13 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        // The renderer uses a fixed virtual resolution and scales to the device.
+        updateViewport(width, height);
+    }
+
+    private void updateViewport(int width, int height) {
+        viewportScale = Math.min(width / (float) WIDTH, height / (float) HEIGHT);
+        viewportOffsetX = (width - WIDTH * viewportScale) * 0.5f;
+        viewportOffsetY = (height - HEIGHT * viewportScale) * 0.5f;
     }
 
     @Override
@@ -162,7 +171,9 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
                 canvas = getHolder().lockCanvas();
                 if (canvas != null) {
                     canvas.save();
-                    canvas.scale(getWidth() / (float) WIDTH, getHeight() / (float) HEIGHT);
+                    updateViewport(getWidth(), getHeight());
+                    canvas.translate(viewportOffsetX, viewportOffsetY);
+                    canvas.scale(viewportScale, viewportScale);
                     if (classSelect) drawClassSelect(canvas); else drawGame(canvas);
                     canvas.restore();
                 }
@@ -205,12 +216,17 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
             movePlayer(dodgeX * selectedClass.speed * 2.0f * dt,
                     dodgeY * selectedClass.speed * 2.0f * dt);
         } else {
-            float length = (float) Math.sqrt(moveX * moveX + moveY * moveY);
-            if (length > 0.08f) {
-                float nx = moveX / Math.max(1f, length);
-                float ny = moveY / Math.max(1f, length);
-                movePlayer(nx * selectedClass.speed * 0.72f * dt,
-                        ny * selectedClass.speed * 0.72f * dt);
+            float screenLength = (float) Math.sqrt(moveX * moveX + moveY * moveY);
+            if (screenLength > 0.12f) {
+                // Convert screen-space joystick direction into the map's isometric axes.
+                float worldX = moveX + 2f * moveY;
+                float worldY = 2f * moveY - moveX;
+                float worldLength = (float) Math.sqrt(worldX * worldX + worldY * worldY);
+                worldX /= Math.max(0.001f, worldLength);
+                worldY /= Math.max(0.001f, worldLength);
+                float intensity = Math.min(1f, screenLength);
+                movePlayer(worldX * selectedClass.speed * 0.72f * intensity * dt,
+                        worldY * selectedClass.speed * 0.72f * intensity * dt);
             }
         }
         for (Enemy enemy : enemies) {
@@ -705,8 +721,9 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        float sx = event.getX() * WIDTH / Math.max(1f, getWidth());
-        float sy = event.getY() * HEIGHT / Math.max(1f, getHeight());
+        if (viewportScale <= 0f) updateViewport(getWidth(), getHeight());
+        float sx = (event.getX() - viewportOffsetX) / viewportScale;
+        float sy = (event.getY() - viewportOffsetY) / viewportScale;
 
         if (classSelect) {
             if (event.getAction() == MotionEvent.ACTION_DOWN || event.getAction() == MotionEvent.ACTION_UP) {
@@ -732,7 +749,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         int pointerId = event.getPointerId(index);
 
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-            if (sx < 260 && sy > 420 && joystickPointer == -1) {
+            if (inside(sx, sy, JOY_X, JOY_Y, JOY_RADIUS + 34f) && joystickPointer == -1) {
                 joystickPointer = pointerId;
                 updateJoystick(sx, sy);
             } else if (inside(sx, sy, 1110, 390, 62)) {
@@ -754,8 +771,8 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
             if (joystickPointer != -1) {
                 for (int i = 0; i < event.getPointerCount(); i++) {
                     if (event.getPointerId(i) == joystickPointer) {
-                        float px = event.getX(i) * WIDTH / Math.max(1f, getWidth());
-                        float py = event.getY(i) * HEIGHT / Math.max(1f, getHeight());
+                        float px = (event.getX(i) - viewportOffsetX) / viewportScale;
+                        float py = (event.getY(i) - viewportOffsetY) / viewportScale;
                         updateJoystick(px, py);
                         break;
                     }
