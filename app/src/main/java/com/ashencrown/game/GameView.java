@@ -98,6 +98,9 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
             checkpointY = prefs.getFloat("checkpoint_y", 10f);
             hp = prefs.getFloat("hp", 100f);
             stamina = selectedClass.maxStamina;
+            droppedCoins = Math.max(0, prefs.getInt("dropped_coins", 0));
+            droppedX = prefs.getFloat("dropped_x", 0f);
+            droppedY = prefs.getFloat("dropped_y", 0f);
         }
     }
 
@@ -114,6 +117,9 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
                 .putFloat("checkpoint_x", checkpointX)
                 .putFloat("checkpoint_y", checkpointY)
                 .putFloat("hp", hp)
+                .putInt("dropped_coins", droppedCoins)
+                .putFloat("dropped_x", droppedX)
+                .putFloat("dropped_y", droppedY)
                 .apply();
     }
 
@@ -196,20 +202,17 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
 
         if (dodgeTimer > 0f) {
             dodgeTimer -= dt;
-            playerX += dodgeX * selectedClass.speed * 2.0f * dt;
-            playerY += dodgeY * selectedClass.speed * 2.0f * dt;
+            movePlayer(dodgeX * selectedClass.speed * 2.0f * dt,
+                    dodgeY * selectedClass.speed * 2.0f * dt);
         } else {
             float length = (float) Math.sqrt(moveX * moveX + moveY * moveY);
             if (length > 0.08f) {
                 float nx = moveX / Math.max(1f, length);
                 float ny = moveY / Math.max(1f, length);
-                playerX += nx * selectedClass.speed * 0.72f * dt;
-                playerY += ny * selectedClass.speed * 0.72f * dt;
+                movePlayer(nx * selectedClass.speed * 0.72f * dt,
+                        ny * selectedClass.speed * 0.72f * dt);
             }
         }
-        playerX = RpgRules.clamp(playerX, 1.2f, WORLD_SIZE - 1.2f);
-        playerY = RpgRules.clamp(playerY, 1.2f, WORLD_SIZE - 1.2f);
-
         for (Enemy enemy : enemies) {
             enemy.attackCooldown = Math.max(0f, enemy.attackCooldown - dt);
             float dx = playerX - enemy.x;
@@ -234,6 +237,29 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
                 enemy.attackCooldown = 1.35f;
             }
         }
+    }
+
+    private void movePlayer(float dx, float dy) {
+        float nextX = playerX + dx;
+        float nextY = playerY + dy;
+        if (!isBlocked(nextX, playerY)) playerX = nextX;
+        if (!isBlocked(playerX, nextY)) playerY = nextY;
+    }
+
+    private boolean isBlocked(float x, float y) {
+        if (x < 1.2f || y < 1.2f || x > WORLD_SIZE - 1.2f || y > WORLD_SIZE - 1.2f) {
+            return true;
+        }
+        int minX = Math.max(0, (int) Math.floor(x - 1f));
+        int maxX = Math.min(WORLD_SIZE - 1, (int) Math.ceil(x + 1f));
+        int minY = Math.max(0, (int) Math.floor(y - 1f));
+        int maxY = Math.min(WORLD_SIZE - 1, (int) Math.ceil(y + 1f));
+        for (int tx = minX; tx <= maxX; tx++) {
+            for (int ty = minY; ty <= maxY; ty++) {
+                if (isTreeTile(tx, ty) && distance(x, y, tx, ty) < 0.82f) return true;
+            }
+        }
+        return false;
     }
 
     private void drawClassSelect(Canvas c) {
